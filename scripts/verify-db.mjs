@@ -82,11 +82,27 @@ const pol = await show(
    group by 1 order by 1`
 );
 
-const takedown = pol.find((r) => r.tablename === 'bp_takedown_actions');
-const ok = takedown && takedown.policies === 0;
-console.log(
-  `\n${ok ? 'PASS' : 'FAIL'}: bp_takedown_actions has ${takedown?.policies ?? '?'} anon policies (expected 0)`
-);
+// Tables that must not be readable with the public key. bp_takedown_actions
+// holds response strategy; the bp_monitor_* / bp_mention* tables hold reviewer
+// notes and the keyword list.
+const PRIVATE_TABLES = [
+  'bp_takedown_actions',
+  'bp_monitor_keywords',
+  'bp_monitor_safe_domains',
+  'bp_mentions',
+  'bp_mention_keywords',
+  'bp_mention_events',
+  'bp_monitor_runs',
+];
+
+console.log('');
+let ok = true;
+for (const table of PRIVATE_TABLES) {
+  const policies = pol.find((r) => r.tablename === table)?.policies;
+  const pass = policies === 0;
+  if (!pass) ok = false;
+  console.log(`${pass ? 'PASS' : 'FAIL'}: ${table} has ${policies ?? '?'} anon policies (expected 0)`);
+}
 
 await client.end();
 process.exitCode = ok ? 0 : 1;
