@@ -23,8 +23,8 @@ npm run dev                        # http://localhost:3000
 | Command | What it does |
 |---|---|
 | `npm run dev` / `npm run build` / `npm start` | Next.js 16 app |
-| `npm test` / `npm run test:coverage` | Vitest unit tests (64) |
-| `npm run test:e2e` | Playwright, desktop + mobile (112) |
+| `npm test` / `npm run test:coverage` | Vitest unit tests (351) |
+| `npm run test:e2e` | Playwright, desktop + mobile (136) |
 | `node scripts/recon.mjs` | One discovery sweep → `evidence/recon-<date>.json` |
 | `node scripts/discover.mjs [--dry-run]` | Sweep + **diff vs database** + persist what's new → `docs/scans/SCAN-<date>.md` |
 | `node scripts/seed-supabase.mjs` | Load an evidence file into `bp_*` |
@@ -48,6 +48,7 @@ npm run dev                        # http://localhost:3000
 | 4 | Claude risk scoring | ⏸️ deterministic scoring live; LLM layer behind `ANTHROPIC_API_KEY` |
 | 5 | Takedown pack generator | ✅ per-domain, routed from collected data |
 | 6 | Real-time CT monitoring | ⚠️ **blocked upstream** — see below |
+| 7 | Brand monitoring (Google Alerts + AI triage) | ✅ built; needs feed links and `ANTHROPIC_API_KEY` to do anything |
 
 ---
 
@@ -237,13 +238,64 @@ confidently wrong:
    existed. A suite that tests the wrong build is worse than no suite, because it
    is believed. Reuse is off; a busy port now fails loudly.
 
+### Brand monitoring: Google Alerts in, reviewer decisions out
+
+`/monitoring` shows web mentions of JOOLA found by Google Alerts, each scored by
+Claude. It complements the DNS sweep: the sweep finds lookalike *domains* before
+anyone links to them; alerts find *pages* that mention the brand once Google has
+indexed them.
+
+- **Feeds are set up by hand.** Google has no API for creating alerts. Each
+  keyword's alert is created at google.com/alerts with "Deliver to: RSS feed",
+  and its link is pasted into `/monitoring/keywords`. A free Google account is
+  enough. The parser was checked against live public feeds on 2026-12-11.
+- **Pulls happen on visit and every 3 hours.** `POST /api/monitoring/refresh` is
+  called by the page when the last pull is older than 15 minutes, and by
+  `.github/workflows/brand-monitor.yml`. A feed keeps only about 20 items, so
+  the schedule is what stops mentions being lost.
+- **The refresh endpoint is public, so it limits itself.** One pull per
+  15-minute slot, enforced by a unique index (`bp_monitor_runs.slot`), not only
+  by a read-then-write check: parallel requests cannot stack. AI calls are
+  capped per pull (20) and per day (`MONITOR_AI_DAILY_CAP`).
+- **Only Google can be fetched.** A feed link must be
+  `https://www.google.com/alerts/feeds/<id>/<id>`; it is re-validated at fetch
+  time and redirects are refused. This is the control that makes a public,
+  no-login keyword form safe to have.
+- **The safe list is enforced in code.** A mention on a safe-listed host is
+  scored low without an AI call. "Never flagged as risky" is a guarantee, not a
+  prompt instruction. It also covers the past: adding a domain re-scores the
+  mentions already stored for it, and removing one sends them back to
+  unclassified so the next pull scores them again.
+- **The AI's answer is untrusted.** The title and snippet it reads are written
+  by the site being judged, so they can carry instructions. The answer is
+  validated and clamped, and it cannot bury a mention. Three things are never
+  scored below medium, whatever the model says: an infringing category, a claim
+  that an *unlisted* site is official or authorised, and any unlisted site with
+  the brand in its domain name. The domain is the one input the site cannot
+  disguise.
+- **"Confirmed infringement" adds a suspect, not a confirmed fraud.** The site's
+  registrable domain is inserted into `bp_domains` as `suspect` with
+  `discovery_source = 'web_search'`. `confirmed_fraud` is reserved for
+  transactional evidence and changes the wording of the takedown pack.
+  Marketplace, social and shared-hosting platforms are never added as domains.
+- **No login, no email.** Both were deferred by the owner on 2026-12-11. Every
+  write goes through `src/app/monitoring/actions.ts`; an access check belongs
+  there. Until one exists, anyone with the URL can edit the keyword list, the
+  safe list and review statuses — see `docs/STATUS.md`.
+
+---
+
 ## Test suites
 
 | Suite | Count | Purpose |
 |---|---|---|
-| `src/lib/*.test.ts` (Vitest) | 64 | Matching rules, fingerprinting, pricing, claim discipline |
+| `src/lib/**/*.test.ts` (Vitest) | 351 | Matching rules, fingerprinting, pricing, claim discipline; brand monitoring: feed parsing, de-duplication, safe list, AI answer validation, filters, CSV, promotion, pull pipeline |
 | `e2e/investigation.spec.ts` | 30 | Intended behaviour: scan, dossier, campaign, takedown |
 | `e2e/audit.spec.ts` | 82 | Adversarial: console errors, failed requests, link integrity, duplicate DOM ids, dangling ARIA refs, unnamed controls, partial-data domains, malformed params, overflow at 6 widths, tap-target sizes, date-shift and price-duplication regressions |
+| `e2e/monitoring.spec.ts` | 24 | Brand monitoring, read-only against the real database: navigation, filters in the URL, rejected input saves nothing, CSV export, no feed pull during a test run |
+
+Run coverage from a path with an uppercase drive letter (`C:\…`). From `c:\…`
+every file is counted twice and the thresholds fail falsely.
 
 E2E runs against the production build (`npm run start`), not the dev server — dev
 compiles routes on first request, which produced misleading timeouts.

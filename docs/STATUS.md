@@ -1,6 +1,6 @@
 # Project status and handoff
 
-**Last updated:** 2026-09-14 · **Owner:** Gyanendu Rout (grout@joola.com)
+**Last updated:** 2026-12-11 · **Owner:** Gyanendu Rout (grout@joola.com)
 
 Read this first in a new session. The code explains *how* the system works; this
 file records *where things stand*, what is blocked, and the standing decisions
@@ -38,6 +38,7 @@ These are live constraints from the project owner, not historical notes.
 | Daily scan | `.github/workflows/weekly-scan.yml` — daily 08:00 IST (file name kept for run history) |
 | Scan reports | `docs/scans/SCAN-<date>.md` — **gitignored**; CI keeps 90-day artefacts |
 | Durable scan history | `bp_discovery_runs` in Supabase (run id, counts, per-run stats) |
+| Brand monitoring | `/monitoring` in the app; tables `bp_monitor_*` and `bp_mention*`; pull schedule `.github/workflows/brand-monitor.yml` (every 3 hours, needs no secrets) |
 
 The Supabase project is shared with the JOOLA Pulse product-intel schema
 (`brands`, `products`, `sites`, `crawl_runs`). Do not assume it is empty; the
@@ -56,6 +57,9 @@ The Supabase project is shared with the JOOLA Pulse product-intel schema
 | 3 | **Make the repository private** | PAT lacks `Administration: write`. Repo Settings → Danger Zone. The app is also publicly reachable with no auth. |
 | 4 | **Verify Group B against the authorised distributor list** | Only JOOLA's distributor records can settle it; registry and hosting data cannot. |
 | 5 | **Trademark registration numbers + who signs** | Needed before any complaint could be filed. JOOLA legal. |
+| 6 | **Create the Google Alerts and paste their RSS links** into `/monitoring/keywords` | Google has no API for creating alerts. One alert per keyword, "Deliver to: RSS feed". **Until done, brand monitoring pulls nothing** — 11 keywords are seeded, none has a feed. |
+| 7 | **Add `ANTHROPIC_API_KEY` to the Vercel project** | It exists only in the local `.env.local`. Without it the deployed app saves mentions as "Unclassified". |
+| 8 | **Decide whether `feat/brand-monitoring` is pushed and merged** | `main` auto-deploys to production and the repository is public. Nothing on the branch has been pushed. |
 
 ### Not started, deliberately
 
@@ -102,6 +106,94 @@ unresolved.** Full detail: `docs/DOMAIN-PROFILE-2026-09-14.md`.
 
 ---
 
+## Brand monitoring (added 2026-12-11)
+
+Built on branch `feat/brand-monitoring` from the requirement "JOOLA Brand
+Monitoring – Phase 1". How it works is in the README; this section records the
+decisions and the gaps.
+
+### Owner decisions that differ from the requirement document
+
+- **No login.** Deferred by the owner.
+- **No write passcode.** Offered on 2026-12-11 after a security review flagged
+  the open write forms; the owner chose "No passcode for now". Consequence:
+  **anyone with the URL can** add or pause keywords, attach their own Google
+  Alerts feed, edit the safe list (which silences alerts for a domain), change
+  review statuses, and mark a site "Confirmed infringement", which adds it to
+  `bp_domains` as a suspect. The CSV export and reviewer notes are readable by
+  anyone. The single place to add a check is `src/app/monitoring/actions.ts`.
+  The security review (2026-12-11) spelled out one consequence: a stranger can
+  paste a Google Alert of their own and fill the list with links they chose,
+  which also uses up the daily AI allowance (capped at 300 calls). The cheapest
+  fix short of a login is to accept feed links from JOOLA's own Google account
+  only — the first number in every feed link is the account id. Not built.
+- **No email.** The daily summary email (R7) is not built. Results show on the
+  website only. This also keeps standing instruction 1 intact.
+- **Pull on page visit plus a 3-hourly background job.**
+
+### Rules that must not be loosened
+
+- A reviewer's "Confirmed infringement" creates a `suspect` domain, **never**
+  `confirmed_fraud`. That label is reserved for transactional evidence and
+  changes takedown-pack wording (bug class 5).
+- The safe list is applied in code before any AI call. Do not move it into the
+  prompt. Adding or removing a safe-list domain also re-scores the mentions
+  already stored for it (`addSafeDomain` / `removeSafeDomain`).
+- A site with the brand in its domain name that is not on the safe list is
+  never scored below medium, whatever the AI answers (`withBrandDomainFloor`).
+  The page text is written by the site being judged and can try to talk the
+  model down; this floor is what stops that.
+- Feed links are limited to `https://www.google.com/alerts/feeds/<id>/<id>` and
+  redirects are refused. This is the only thing standing between a public form
+  and server-side requests to arbitrary hosts.
+- `bp_monitor_*` and `bp_mention*` have RLS on and **zero** anon policies.
+  `verify-db.mjs` asserts both for all seven private tables.
+
+### What was verified, and what was not
+
+- Verified live on 2026-12-11: the migration is applied; the feed parser read
+  20 of 20 entries from a public Google Alerts feed; one real Claude call
+  returned a valid classification; the refresh endpoint ran against the real
+  database and refused a second run in the same 15-minute slot; adding and
+  removing a safe-list domain re-scored temporary test mentions correctly (the
+  test rows were deleted).
+- **Not verified:** a full pull with one of JOOLA's own feed links (none exists
+  yet — item 6); the `brand-monitor.yml` workflow on GitHub (the branch is not
+  pushed); anything on the deployed app.
+
+### Known limitations
+
+- Mentions whose hostname contains an underscore are skipped.
+- Two runs can overlap for a moment at a 15-minute slot boundary.
+- The daily AI cap counts successful calls only, and a long `retry-after` from
+  the API could push one pull past the 60-second function limit.
+- A status change and its history row are two writes, not one transaction.
+- Forms lose what was typed when the server rejects the input. Removing a
+  safe-list entry has no confirmation step.
+- A promoted domain is stored as live without being probed, and shows the
+  existing "Low risk" verdict until the next sweep scores it.
+- Feed links ending in `?output=atom` are rejected; paste the plain link.
+- The CSV export stops at 5,000 rows without saying so.
+- If a pull is killed mid-way, its row stays "running" and the page still shows
+  it as the last check. The 15-minute limit is unaffected.
+- Adding a safe-list domain and re-scoring its mentions are two writes. If the
+  second fails the form reports an error; remove the domain and add it again.
+- Country suffixes are recognised by shape (`com.cn`, `co.za`), not from the
+  full public suffix list, so an unusual one can still group several sites
+  under one name.
+
+### Pre-existing defects found, not fixed (outside this request)
+
+- `e2e/audit.spec.ts` "every aria-controls points at an element that exists"
+  fails on desktop and mobile. Cause: `src/components/info-tip.tsx` sets
+  `aria-controls` to a panel that is only rendered while open. It fails the
+  same way on `main`.
+- `npm run lint` has no ESLint configuration and cannot run.
+- `npm run test:coverage` double-counts files when the shell's working
+  directory uses a lowercase drive letter (`c:\`). Run it from `C:\`.
+
+---
+
 ## Things already proven dead — do not rebuild
 
 Each was measured, not assumed. Re-attempting them wastes a session.
@@ -143,8 +235,8 @@ Guard against regressions in these specific ways:
 ```bash
 node scripts/verify-db.mjs              # row counts, views, RLS assertions
 node scripts/discover.mjs --dry-run     # full sweep + report, writes no DB rows
-npm test                                # 64 unit tests
-npm run build && npx playwright test    # 112 E2E, desktop + mobile
+npm test                                # 351 unit tests
+npm run build && npx playwright test    # 136 E2E, desktop + mobile; 2 known failures (see Brand monitoring)
 ```
 
 `bp_takedown_actions` must have **zero** anon policies — response strategy must
