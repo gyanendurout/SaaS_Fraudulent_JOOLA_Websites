@@ -9,6 +9,7 @@ import { normalizeFeedUrl } from './feed';
 import { isUuid } from './filters';
 import { isPlatformRoot, type SafeKind } from './safe-list';
 import { isStatus, type MentionStatus } from './status';
+import { stripControl } from './text';
 
 export const KEYWORD_KINDS = ['brand', 'product', 'misspelling', 'risk_phrase'] as const;
 export type KeywordKind = (typeof KEYWORD_KINDS)[number];
@@ -29,13 +30,14 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string };
 
 const MAX_NOTE_LENGTH = 2000;
 const MAX_SAFE_NOTE_LENGTH = 200;
+const IPV4_ADDRESS = /^\d+(\.\d+){3}$/;
 
 function fail(error: string): { ok: false; error: string } {
   return { ok: false, error };
 }
 
 function text(value: unknown): string {
-  return typeof value === 'string' ? value.trim() : '';
+  return typeof value === 'string' ? stripControl(value).trim() : '';
 }
 
 export interface KeywordInput {
@@ -56,7 +58,7 @@ export function validateKeyword(raw: {
   const idText = text(raw.id);
   if (idText && !isUuid(idText)) return fail('Unknown keyword.');
 
-  const term = text(raw.term);
+  const term = text(raw.term).replace(/\s+/g, ' ');
   if (term.length < 2 || term.length > 80) return fail('The keyword must be 2 to 80 characters.');
 
   if (!(KEYWORD_KINDS as readonly unknown[]).includes(raw.kind)) return fail('Choose a keyword type.');
@@ -84,7 +86,7 @@ export interface SafeDomainInput {
 export function validateSafeDomain(raw: { domain?: unknown; kind?: unknown; note?: unknown }): Result<SafeDomainInput> {
   const host = parseHost(text(raw.domain));
   const domain = host?.replace(/^www\./, '') ?? '';
-  if (!domain || !splitDomain(domain)) return fail('Enter a domain such as joola.com.');
+  if (!domain || IPV4_ADDRESS.test(domain) || !splitDomain(domain)) return fail('Enter a domain such as joola.com.');
 
   if (isPlatformRoot(domain)) {
     return fail('A whole marketplace or social platform cannot be put on the safe list.');

@@ -79,6 +79,10 @@ describe('parseClassification', () => {
     expect(parseClassification({ ...valid, reasons: [7, '  '] })?.reasons).toEqual(['The AI gave no reason.']);
   });
 
+  test('removes control characters from a reason', () => {
+    expect(parseClassification({ ...valid, reasons: ['\u0000x'] })?.reasons).toEqual(['x']);
+  });
+
   test.each(['counterfeit_seller', 'lookalike_site', 'trademark_misuse'])(
     'never lets a low score bury the risky category %s',
     (category) => {

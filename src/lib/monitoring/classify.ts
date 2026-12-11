@@ -9,6 +9,7 @@
 
 import { matchBrandDomain } from '@/lib/domain-match';
 import type { SafeKind } from './safe-list';
+import { stripControl } from './text';
 
 export const CATEGORIES = [
   'official',
@@ -86,7 +87,7 @@ export function parseClassification(raw: unknown): Classification | null {
   const given = Array.isArray(value.reasons)
     ? value.reasons
         .filter((r): r is string => typeof r === 'string')
-        .map((r) => r.trim().slice(0, MAX_REASON_LENGTH))
+        .map((r) => stripControl(r).trim().slice(0, MAX_REASON_LENGTH))
         .filter(Boolean)
     : [];
   const stated = given.length > 0 ? given : [NO_REASON];

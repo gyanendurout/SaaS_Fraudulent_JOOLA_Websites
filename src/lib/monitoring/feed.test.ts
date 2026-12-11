@@ -151,6 +151,30 @@ describe('parseAlertsFeed', () => {
     expect(parseAlertsFeed(bad)[0]?.publishedAt).toBeNull();
   });
 
+  test('returns null for a day that does not exist in that month', () => {
+    const bad = FEED.replace(
+      '<published>2026-12-10T18:22:33Z</published>',
+      '<published>2026-02-30T00:00:00Z</published>'
+    );
+    expect(parseAlertsFeed(bad)[0]?.publishedAt).toBeNull();
+  });
+
+  test('returns a leap day unchanged', () => {
+    const leap = FEED.replace(
+      '<published>2026-12-10T18:22:33Z</published>',
+      '<published>2028-02-29T00:00:00Z</published>'
+    );
+    expect(parseAlertsFeed(leap)[0]?.publishedAt).toBe('2028-02-29T00:00:00Z');
+  });
+
+  test('returns null for 29 February in a year that is not a leap year', () => {
+    const bad = FEED.replace(
+      '<published>2026-12-10T18:22:33Z</published>',
+      '<published>2027-02-29T00:00:00Z</published>'
+    );
+    expect(parseAlertsFeed(bad)[0]?.publishedAt).toBeNull();
+  });
+
   test('returns a valid date exactly as the feed wrote it', () => {
     const offset = FEED.replace(
       '<published>2026-12-10T18:22:33Z</published>',

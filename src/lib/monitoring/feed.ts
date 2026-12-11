@@ -18,7 +18,7 @@ export interface FeedItem {
 
 const FEED_HOSTS = new Set(['www.google.com', 'google.com']);
 const FEED_PATH = /^\/alerts\/feeds\/\d+\/\d+$/;
-const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/;
+const ISO_TIMESTAMP = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}/;
 
 /** The canonical feed link, or null if it is not a Google Alerts feed. */
 export function normalizeFeedUrl(raw: string): string | null {
@@ -116,6 +116,20 @@ function hrefOf(node: unknown): string {
 }
 
 /**
+ * Date.parse alone is not enough: it rolls 30 February over to March, and
+ * Postgres would reject the original string.
+ */
+function isRealTimestamp(value: string): boolean {
+  const match = ISO_TIMESTAMP.exec(value);
+  if (!match || Number.isNaN(Date.parse(value))) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/**
  * @throws when the response is not an Atom feed. A login page or an error page
  *   must surface as a failed fetch, not as "zero new mentions".
  */
@@ -134,8 +148,7 @@ export function parseAlertsFeed(xml: string): FeedItem[] {
       title: stripHtml(textOf(entry.title)),
       url,
       snippet: stripHtml(textOf(entry.content)),
-      publishedAt:
-        ISO_TIMESTAMP.test(published) && !Number.isNaN(Date.parse(published)) ? published : null,
+      publishedAt: isRealTimestamp(published) ? published : null,
     });
   }
   return items;

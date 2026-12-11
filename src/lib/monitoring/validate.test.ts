@@ -26,7 +26,18 @@ describe('validateKeyword', () => {
     if (!result.ok) expect(result.error).toMatch(/google alerts/i);
   });
 
+  test('removes control characters from the keyword before it is saved', () => {
+    const result = validateKeyword({ term: 'ab\u0000c', kind: 'brand' });
+    expect(result.ok && result.value.term).toBe('abc');
+  });
+
+  test('saves a keyword containing a line break with a single space', () => {
+    const result = validateKeyword({ term: 'JOOLA \r\n\t outlet', kind: 'risk_phrase' });
+    expect(result.ok && result.value.term).toBe('JOOLA outlet');
+  });
+
   test.each([
+    [{ term: '\u200B\u200B', kind: 'brand' }, /2 to 80/],
     [{ term: 'J', kind: 'brand' }, /2 to 80/],
     [{ term: 'x'.repeat(81), kind: 'brand' }, /2 to 80/],
     [{ term: 'JOOLA', kind: 'slogan' }, /type/i],
@@ -61,11 +72,17 @@ describe('validateSafeDomain', () => {
     });
   });
 
+  test('removes control characters from the safe-list note', () => {
+    const result = validateSafeDomain({ domain: 'joola.com', kind: 'official', note: 'a\u0000b' });
+    expect(result.ok && result.value.note).toBe('ab');
+  });
+
   test.each([
     [{ domain: 'amazon.com', kind: 'authorized_reseller' }, /platform/i],
     [{ domain: 'amazon.com.br', kind: 'authorized_reseller' }, /platform/i],
     [{ domain: 'google.com', kind: 'official' }, /platform/i],
     [{ domain: 'co.uk', kind: 'official' }, /enter a domain/i],
+    [{ domain: '1.2.3.4', kind: 'official' }, /enter a domain/i],
     [{ domain: 'not a domain', kind: 'official' }, /enter a domain/i],
     [{ domain: 'joola.com', kind: 'friend' }, /choose/i],
   ])('rejects %j', (input, message) => {
@@ -81,6 +98,11 @@ describe('validateStatusChange', () => {
       ok: true,
       value: { id: ID, to: 'in_review', note: 'checking' },
     });
+  });
+
+  test('removes control characters from the note', () => {
+    const result = validateStatusChange({ id: ID, to: 'in_review', note: 'a\u0000b' });
+    expect(result.ok && result.value.note).toBe('ab');
   });
 
   test('treats a blank note as no note', () => {
