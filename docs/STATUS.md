@@ -57,9 +57,8 @@ The Supabase project is shared with the JOOLA Pulse product-intel schema
 | 3 | **Make the repository private** | PAT lacks `Administration: write`. Repo Settings → Danger Zone. The app is also publicly reachable with no auth. |
 | 4 | **Verify Group B against the authorised distributor list** | Only JOOLA's distributor records can settle it; registry and hosting data cannot. |
 | 5 | **Trademark registration numbers + who signs** | Needed before any complaint could be filed. JOOLA legal. |
-| 6 | **Create the Google Alerts and paste their RSS links** into `/monitoring/keywords` | Google has no API for creating alerts. One alert per keyword, "Deliver to: RSS feed". **Until done, brand monitoring pulls nothing** — 11 keywords are seeded, none has a feed. |
-| 7 | **Add `ANTHROPIC_API_KEY` to the Vercel project** | It exists only in the local `.env.local`. Without it the deployed app saves mentions as "Unclassified". |
-| 8 | **Decide whether `feat/brand-monitoring` is pushed and merged** | `main` auto-deploys to production and the repository is public. Nothing on the branch has been pushed. |
+| 6 | **Add `ANTHROPIC_API_KEY` to the Vercel project** | It exists only in the local `.env.local`. Without it the deployed app saves mentions as "Unclassified". |
+| 7 | **Check flagged sites against JOOLA's partner records before acting on them** | The AI flags any unlisted site with JOOLA in its domain. Some will be licensed partners (camps, regional retailers). Same caveat as Group B. Add confirmed partners to the safe list. |
 
 ### Not started, deliberately
 
@@ -157,9 +156,13 @@ decisions and the gaps.
   database and refused a second run in the same 15-minute slot; adding and
   removing a safe-list domain re-scored temporary test mentions correctly (the
   test rows were deleted).
-- **Not verified:** a full pull with one of JOOLA's own feed links (none exists
-  yet — item 6); the `brand-monitor.yml` workflow on GitHub (the branch is not
-  pushed); anything on the deployed app.
+- The owner created the 11 Google Alerts on 2026-12-11 and their feed links are
+  saved against the keywords. Each link was checked against Google: the feed
+  title matches its keyword. The first real pulls read 11 feeds with no
+  failures and stored 51 mentions; Claude scored them with no failed calls.
+- The owner approved pushing and merging to `main` on 2026-12-11.
+- A pull scores at most 20 mentions and stops at a 25-second limit, so a large
+  first batch takes several pulls (one per 15 minutes) to score fully.
 
 ### Known limitations
 
