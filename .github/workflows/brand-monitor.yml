@@ -1,0 +1,30 @@
+name: Brand monitoring refresh
+
+# Every 3 hours, ask the deployed app to pull Google Alerts. A feed holds only
+# about the latest 20 items, so this keeps mentions from being lost when nobody
+# opens the Monitoring page.
+#
+# No secrets: the endpoint is public and throttles itself (at most one pull per
+# 15 minutes). GitHub disables schedules after 60 days without repository
+# activity and emails the owner - the same caveat as the daily discovery scan.
+on:
+  schedule:
+    - cron: '15 */3 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: brand-monitor
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Pull Google Alerts
+        run: |
+          curl --fail-with-body --silent --show-error --max-time 90 \
+            -X POST -H 'x-monitor-trigger: schedule' \
+            https://saas-fraudulent-joola-websites.vercel.app/api/monitoring/refresh

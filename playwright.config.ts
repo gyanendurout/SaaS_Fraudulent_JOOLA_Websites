@@ -23,6 +23,15 @@ export default defineConfig({
   webServer: {
     command: 'npm run start',
     url: 'http://localhost:3000',
+    // The Monitoring page pulls Google Alerts on visit. A test run must never
+    // do that: it would fetch feeds, call the AI and write rows to the real
+    // database. Unset values are dropped because Playwright wants strings.
+    env: {
+      ...Object.fromEntries(
+        Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+      ),
+      MONITOR_AUTO_REFRESH: 'off',
+    },
     // Deliberately NOT reusing an existing server. Reuse silently tests whatever
     // is already on :3000 — a stale `next start` from an earlier build, or a dev
     // server — and reports the result as if it came from the current code. That
