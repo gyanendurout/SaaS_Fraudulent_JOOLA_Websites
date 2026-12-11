@@ -16,6 +16,38 @@ describe('normalizeUrl', () => {
     expect(normalizeUrl('https://a.example/?autumn=1')).toBe('https://a.example/?autumn=1');
   });
 
+  test('encodes a kept parameter the same way with or without a tracking parameter', () => {
+    const withTracking = normalizeUrl('https://shop.example/p?q=a%20b&utm_source=1');
+    const without = normalizeUrl('https://shop.example/p?q=a%20b');
+    expect(withTracking).toBe('https://shop.example/p?q=a%20b');
+    expect(withTracking).toBe(without);
+    expect(urlHash(withTracking ?? '')).toBe(urlHash(without ?? ''));
+  });
+
+  test('leaves punctuation in a kept parameter untouched', () => {
+    expect(normalizeUrl('https://shop.example/p?id=a(b)*&utm_source=1')).toBe(
+      normalizeUrl('https://shop.example/p?id=a(b)*')
+    );
+  });
+
+  test('treats a trailing dot on the hostname as the same site', () => {
+    expect(normalizeUrl('https://a.com./x')).toBe('https://a.com/x');
+  });
+
+  test('treats an empty query as no query', () => {
+    expect(normalizeUrl('https://a.com/x?')).toBe('https://a.com/x');
+  });
+
+  test('preserves the order of the kept parameters', () => {
+    expect(normalizeUrl('https://a.com/x?b=2&utm_medium=m&a=1&UTM_Source=s&c=3')).toBe(
+      'https://a.com/x?b=2&a=1&c=3'
+    );
+  });
+
+  test('keeps a parameter whose key is not valid percent-encoding', () => {
+    expect(normalizeUrl('https://a.com/x?%zz=1&utm_source=s')).toBe('https://a.com/x?%zz=1');
+  });
+
   test.each(['javascript:alert(1)', 'ftp://a.example/x', 'not a url', ''])('rejects %s', (raw) => {
     expect(normalizeUrl(raw)).toBeNull();
   });

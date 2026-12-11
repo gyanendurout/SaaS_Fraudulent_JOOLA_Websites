@@ -37,7 +37,7 @@ export function normalizeFeedUrl(raw: string): string | null {
     url.search === '' &&
     url.hash === '' &&
     FEED_PATH.test(url.pathname);
-  return allowed ? url.href : null;
+  return allowed ? `https://www.google.com${url.pathname}` : null;
 }
 
 /** Google Alerts wraps every result in a redirect; the real address is `url`. */
@@ -72,7 +72,10 @@ function decodeEntity(match: string, body: string): string {
   if (body.startsWith('#')) {
     const isHex = body[1] === 'x' || body[1] === 'X';
     const code = Number.parseInt(body.slice(isHex ? 2 : 1), isHex ? 16 : 10);
-    return Number.isInteger(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+    const isSurrogate = code >= 0xd800 && code <= 0xdfff;
+    return Number.isInteger(code) && code > 0 && code <= 0x10ffff && !isSurrogate
+      ? String.fromCodePoint(code)
+      : match;
   }
   return NAMED_ENTITIES[body.toLowerCase()] ?? match;
 }
@@ -80,7 +83,7 @@ function decodeEntity(match: string, body: string): string {
 /** Plain text from the HTML fragments Google puts in titles and snippets. */
 export function stripHtml(input: string): string {
   return input
-    .replace(/<[^>]*>/g, '')
+    .replace(/<[^<>]*>/g, '')
     .replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, decodeEntity)
     .replace(/\s+/g, ' ')
     .trim();
@@ -131,7 +134,8 @@ export function parseAlertsFeed(xml: string): FeedItem[] {
       title: stripHtml(textOf(entry.title)),
       url,
       snippet: stripHtml(textOf(entry.content)),
-      publishedAt: ISO_TIMESTAMP.test(published) ? published : null,
+      publishedAt:
+        ISO_TIMESTAMP.test(published) && !Number.isNaN(Date.parse(published)) ? published : null,
     });
   }
   return items;

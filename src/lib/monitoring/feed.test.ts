@@ -52,6 +52,19 @@ describe('normalizeFeedUrl', () => {
   ])('rejects %s', (url) => {
     expect(normalizeFeedUrl(url)).toBeNull();
   });
+
+  test.each(['https://www.google.com/alerts/feeds/1/2?', 'https://www.google.com/alerts/feeds/1/2#'])(
+    'returns the canonical form the database accepts for %s',
+    (url) => {
+      expect(normalizeFeedUrl(url)).toBe('https://www.google.com/alerts/feeds/1/2');
+    }
+  );
+
+  test('returns the www form for a bare google.com link', () => {
+    expect(normalizeFeedUrl('https://google.com/alerts/feeds/1/2')).toBe(
+      'https://www.google.com/alerts/feeds/1/2'
+    );
+  });
 });
 
 describe('unwrapGoogleRedirect', () => {
@@ -84,6 +97,30 @@ describe('stripHtml', () => {
   test('leaves an unknown entity as written', () => {
     expect(stripHtml('a &bogus; b')).toBe('a &bogus; b');
   });
+
+  test('strips ordinary markup', () => {
+    expect(stripHtml('<b>JOOLA</b> paddle')).toBe('JOOLA paddle');
+  });
+
+  test(
+    'stays fast on a long run of unclosed angle brackets',
+    () => {
+      const input = '<'.repeat(200_000);
+      const startedAt = performance.now();
+      expect(stripHtml(input)).toBe(input);
+      // The timeout argument cannot interrupt synchronous code, so assert the time too.
+      expect(performance.now() - startedAt).toBeLessThan(2000);
+    },
+    2000
+  );
+
+  test.each(['x&#xD800;y', 'x&#57343;y'])('leaves the surrogate entity in %s undecoded', (input) => {
+    expect(stripHtml(input)).toBe(input);
+  });
+
+  test('still decodes a valid astral entity', () => {
+    expect(stripHtml('x&#x1F3D3;y')).toBe('x\u{1F3D3}y');
+  });
 });
 
 describe('parseAlertsFeed', () => {
@@ -104,6 +141,22 @@ describe('parseAlertsFeed', () => {
 
   test('keeps a missing date as null instead of inventing one', () => {
     expect(items[1]?.publishedAt).toBeNull();
+  });
+
+  test('returns null for a date that has the right shape but is not a real date', () => {
+    const bad = FEED.replace(
+      '<published>2026-12-10T18:22:33Z</published>',
+      '<published>2026-13-45T99:99:99Z</published>'
+    );
+    expect(parseAlertsFeed(bad)[0]?.publishedAt).toBeNull();
+  });
+
+  test('returns a valid date exactly as the feed wrote it', () => {
+    const offset = FEED.replace(
+      '<published>2026-12-10T18:22:33Z</published>',
+      '<published>2026-12-10T18:22:33+05:30</published>'
+    );
+    expect(parseAlertsFeed(offset)[0]?.publishedAt).toBe('2026-12-10T18:22:33+05:30');
   });
 
   test('handles a feed with a single entry', () => {

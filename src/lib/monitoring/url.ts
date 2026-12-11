@@ -11,6 +11,17 @@ import { parseHost, splitDomain } from '@/lib/domain-match';
 const TRACKING_PARAM = /^(utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid)$/i;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
 
+function isTrackingPair(pair: string): boolean {
+  const rawKey = pair.split('=')[0] ?? '';
+  let key = rawKey;
+  try {
+    key = decodeURIComponent(rawKey);
+  } catch {
+    // Malformed percent-encoding: compare the key as written.
+  }
+  return TRACKING_PARAM.test(key);
+}
+
 export function normalizeUrl(raw: string): string | null {
   let url: URL;
   try {
@@ -23,9 +34,13 @@ export function normalizeUrl(raw: string): string | null {
   url.hash = '';
   url.username = '';
   url.password = '';
-  for (const key of [...url.searchParams.keys()]) {
-    if (TRACKING_PARAM.test(key)) url.searchParams.delete(key);
-  }
+  url.hostname = url.hostname.replace(/\.$/, '');
+  // Filter the raw query text: searchParams.delete() re-encodes every kept pair.
+  url.search = url.search
+    .slice(1)
+    .split('&')
+    .filter((pair) => !isTrackingPair(pair))
+    .join('&');
   if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\/+$/, '');
   return url.href;
 }
