@@ -12,7 +12,7 @@ import { parseFilters } from '@/lib/monitoring/filters';
 export const dynamic = 'force-dynamic';
 
 /** Excel only reads a CSV as UTF-8 when it starts with a byte-order mark. */
-const UTF8_BOM = '﻿';
+const UTF8_BOM = '\uFEFF';
 
 export async function GET(request: Request): Promise<Response> {
   const db = monitoringDb();

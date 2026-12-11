@@ -35,6 +35,7 @@ type Row = Record<string, unknown>;
 
 const MAX_KEYWORDS = 50;
 const EXPORT_LIMIT = 5000;
+const EXPORT_PAGE_SIZE = 1000;
 const HASH_LOOKUP_CHUNK = 50;
 const UNIQUE_VIOLATION = '23505';
 const RANGE_NOT_SATISFIABLE = 'PGRST103';
@@ -308,9 +309,11 @@ function filteredMentions(db: Db, f: MentionFilters, withCount: boolean) {
   if (f.to) query = query.lte('first_seen_at', `${f.to}T23:59:59.999Z`);
 
   // R5: highest risk first, then newest. Unclassified rows have no score and sort last.
+  // The id is a tie-breaker only: paging needs an order that never changes between requests.
   return query
     .order('risk_score', { ascending: false, nullsFirst: false })
-    .order('first_seen_at', { ascending: false });
+    .order('first_seen_at', { ascending: false })
+    .order('id', { ascending: true });
 }
 
 export async function listMentions(db: Db, f: MentionFilters): Promise<{ mentions: Mention[]; total: number }> {
@@ -322,7 +325,19 @@ export async function listMentions(db: Db, f: MentionFilters): Promise<{ mention
 }
 
 export async function exportMentions(db: Db, f: MentionFilters): Promise<Mention[]> {
-  return rowsOf(await filteredMentions(db, f, false).limit(EXPORT_LIMIT), 'export mentions').map(toMention);
+  // Hosted Supabase caps one response at its "Max rows" setting (1,000 by
+  // default) whatever .limit() asks for, so the export is read in pages.
+  const found: Row[] = [];
+  while (found.length < EXPORT_LIMIT) {
+    const offset = found.length;
+    const page = rowsOf(
+      await filteredMentions(db, f, false).range(offset, offset + EXPORT_PAGE_SIZE - 1),
+      'export mentions'
+    );
+    found.push(...page);
+    if (page.length < EXPORT_PAGE_SIZE) break;
+  }
+  return found.slice(0, EXPORT_LIMIT).map(toMention);
 }
 
 export async function riskCounts(db: Db): Promise<RiskCounts> {
@@ -420,10 +435,12 @@ export async function saveKeyword(db: Db, input: KeywordInput): Promise<Result<n
   const result =
     input.id === null
       ? await db.from('bp_monitor_keywords').insert(values)
-      : await db.from('bp_monitor_keywords').update(values).eq('id', input.id);
+      : await db.from('bp_monitor_keywords').update(values).eq('id', input.id).select('id');
 
   if (result.error?.code === UNIQUE_VIOLATION) return { ok: false, error: 'That keyword is already on the list.' };
-  ensure(result, 'save keyword');
+  const updated = rowsOf(result, 'save keyword');
+  // An update that matches no row is not an error to the database, so check it here.
+  if (input.id !== null && updated.length === 0) return { ok: false, error: 'That keyword no longer exists.' };
   return { ok: true, value: null };
 }
 

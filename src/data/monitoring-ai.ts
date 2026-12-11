@@ -16,7 +16,7 @@ import {
 } from '@/lib/monitoring/classify';
 
 const DEFAULT_MODEL = 'claude-opus-5-5';
-const REQUEST_TIMEOUT_MS = 20_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_OUTPUT_TOKENS = 1024;
 
 export function classifierModel(): string {
@@ -31,7 +31,7 @@ let client: Anthropic | null = null;
 
 /** @throws on any API error or unusable answer. The caller records the failure and retries later. */
 export async function classifyWithClaude(input: ClassifierInput): Promise<Classification> {
-  client ??= new Anthropic({ maxRetries: 2, timeout: REQUEST_TIMEOUT_MS });
+  client ??= new Anthropic({ maxRetries: 1, timeout: REQUEST_TIMEOUT_MS });
 
   const response = await client.messages.create({
     model: classifierModel(),

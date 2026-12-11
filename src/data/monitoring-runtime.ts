@@ -24,7 +24,8 @@ export function monitorConfig(): MonitorConfig {
     perRunClassifyCap: 20,
     dailyClassifyCap: positiveIntEnv('MONITOR_AI_DAILY_CAP', DEFAULT_AI_DAILY_CAP),
     maxAttempts: 3,
-    timeBudgetMs: 45_000,
+    // Last batch starts by 25 s; a call takes at most about 30 s with one retry; under the route's 60 s limit.
+    timeBudgetMs: 25_000,
     concurrency: 4,
   };
 }

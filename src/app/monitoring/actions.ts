@@ -87,7 +87,12 @@ export async function removeSafeDomainAction(formData: FormData): Promise<void> 
   const db = monitoringDb();
   if (!db || !isUuid(id)) return;
 
-  await removeSafeDomain(db, id);
+  try {
+    await removeSafeDomain(db, id);
+  } catch (error) {
+    console.error('[monitoring] remove safe domain failed', error);
+    return;
+  }
   revalidatePath('/monitoring', 'layout');
 }
 
