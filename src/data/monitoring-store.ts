@@ -7,10 +7,10 @@
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { isoDay } from '@/lib/dates';
-import type { Category, RiskLevel } from '@/lib/monitoring/classify';
+import { safeListClassification, type Category, type RiskLevel } from '@/lib/monitoring/classify';
 import { pageRange, type MentionFilters } from '@/lib/monitoring/filters';
 import { planPromotion } from '@/lib/monitoring/promote';
-import type { MonitorStore } from '@/lib/monitoring/run';
+import { SAFE_LIST_MODEL, type MonitorStore } from '@/lib/monitoring/run';
 import type { SafeDomain, SafeKind } from '@/lib/monitoring/safe-list';
 import { STATUS_LABEL, canTransition, type MentionStatus } from '@/lib/monitoring/status';
 import type {
@@ -444,15 +444,78 @@ export async function saveKeyword(db: Db, input: KeywordInput): Promise<Result<n
   return { ok: true, value: null };
 }
 
+/**
+ * Updates the stored mentions on a domain and its subdomains: the same rule
+ * matchSafeDomain applies to new ones. A safe-list domain holds only a-z, 0-9,
+ * "." and "-" (checked in code and by the table), so LIKE has nothing to escape.
+ */
+async function updateMentionsOn(db: Db, domain: string, safeListed: boolean, patch: Row, what: string): Promise<void> {
+  ensure(await db.from('bp_mentions').update(patch).eq('safe_listed', safeListed).eq('hostname', domain), what);
+  ensure(
+    await db.from('bp_mentions').update(patch).eq('safe_listed', safeListed).like('hostname', `%.${domain}`),
+    what
+  );
+}
+
+/**
+ * The safe list also applies to mentions scored before the domain was added.
+ * Otherwise a site the AI marked High would stay High after it was listed.
+ */
 export async function addSafeDomain(db: Db, input: SafeDomainInput): Promise<Result<null>> {
   const result = await db.from('bp_monitor_safe_domains').insert(input);
   if (result.error?.code === UNIQUE_VIOLATION) return { ok: false, error: 'That domain is already on the safe list.' };
   ensure(result, 'add safe domain');
+
+  const safe = safeListClassification(input.kind);
+  await updateMentionsOn(
+    db,
+    input.domain,
+    false,
+    {
+      ai_status: 'classified',
+      category: safe.category,
+      risk_score: safe.riskScore,
+      risk_level: safe.riskLevel,
+      reasons: safe.reasons,
+      ai_model: SAFE_LIST_MODEL,
+      classified_at: new Date().toISOString(),
+      safe_listed: true,
+    },
+    'apply safe list to stored mentions'
+  );
   return { ok: true, value: null };
 }
 
+/**
+ * Mentions that were scored low only because of this entry go back to
+ * unclassified. The next pull scores them again: by the AI, or by another
+ * safe-list entry that still covers them.
+ */
 export async function removeSafeDomain(db: Db, id: string): Promise<void> {
-  ensure(await db.from('bp_monitor_safe_domains').delete().eq('id', id), 'remove safe domain');
+  const removed = rowsOf(
+    await db.from('bp_monitor_safe_domains').delete().eq('id', id).select('domain'),
+    'remove safe domain'
+  );
+  const domain = removed[0]?.domain;
+  if (typeof domain !== 'string') return;
+
+  await updateMentionsOn(
+    db,
+    domain,
+    true,
+    {
+      ai_status: 'pending',
+      ai_attempts: 0,
+      category: null,
+      risk_score: null,
+      risk_level: null,
+      reasons: [],
+      ai_model: null,
+      classified_at: null,
+      safe_listed: false,
+    },
+    'release mentions from the safe list'
+  );
 }
 
 export type PromotionOutcome = 'added' | 'already_listed' | 'skipped_platform' | 'skipped_safe_listed' | null;

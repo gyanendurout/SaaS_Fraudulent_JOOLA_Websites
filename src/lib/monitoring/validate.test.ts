@@ -57,6 +57,23 @@ describe('validateSafeDomain', () => {
     });
   });
 
+  test.each(['com.cn', 'co.za', 'net.pk', 'org.ar'])(
+    'refuses the country suffix %s, which would cover every site under it',
+    (domain) => {
+      expect(validateSafeDomain({ domain, kind: 'official' })).toEqual({
+        ok: false,
+        error: 'Enter a domain such as joola.com.',
+      });
+    }
+  );
+
+  test('accepts one site under a country suffix', () => {
+    expect(validateSafeDomain({ domain: 'joola.com.cn', kind: 'official' })).toEqual({
+      ok: true,
+      value: { domain: 'joola.com.cn', kind: 'official', note: null },
+    });
+  });
+
   test('keeps a subdomain, so one shop on a shared host can be listed', () => {
     const result = validateSafeDomain({ domain: 'joola.tmall.example', kind: 'official', note: ' flagship ' });
     expect(result).toEqual({

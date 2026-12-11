@@ -8,9 +8,15 @@
  * is recorded where a person will see it, and the run is marked `partial`.
  */
 
-import { safeListClassification, type Classification, type ClassifierInput } from './classify';
+import {
+  safeListClassification,
+  withBrandDomainFloor,
+  type Classification,
+  type ClassifierInput,
+} from './classify';
 import { parseAlertsFeed, type FeedItem } from './feed';
 import { isPlatformHost, matchSafeDomain, type SafeDomain } from './safe-list';
+import { stripControl, truncate } from './text';
 import { normalizeUrl, siteOf, urlHash } from './url';
 
 export type Trigger = 'visit' | 'schedule';
@@ -98,7 +104,8 @@ const MAX_TITLE_LENGTH = 300;
 const MAX_SNIPPET_LENGTH = 1000;
 const MAX_ERROR_LENGTH = 300;
 const DAY_MS = 86_400_000;
-const SAFE_LIST_MODEL = 'safe-list';
+/** Stored as the "model" of a result that came from the safe list, not from the AI. */
+export const SAFE_LIST_MODEL = 'safe-list';
 
 function messageOf(error: unknown): string {
   return (error instanceof Error ? error.message : String(error)).slice(0, MAX_ERROR_LENGTH);
@@ -126,8 +133,10 @@ export function toNewMentions(feeds: Array<{ keywordId: string; items: FeedItem[
         urlHash: hash,
         domain: site.domain,
         hostname: site.hostname,
-        title: item.title.slice(0, MAX_TITLE_LENGTH),
-        snippet: item.snippet.slice(0, MAX_SNIPPET_LENGTH),
+        // Feed text is written by the sites being monitored. One character the
+        // database rejects would fail the insert for every mention in the pull.
+        title: truncate(stripControl(item.title), MAX_TITLE_LENGTH),
+        snippet: truncate(stripControl(item.snippet), MAX_SNIPPET_LENGTH),
         publishedAt: item.publishedAt,
         keywordIds: [feed.keywordId],
       });
@@ -151,7 +160,12 @@ async function ingestFeeds(deps: MonitorDeps): Promise<IngestCounts> {
         return { keywordId: feed.id, items, failed: false };
       } catch (error) {
         deps.onError(`feed ${feed.id}`, error);
-        await deps.store.recordFetch(feed.id, { ok: false, error: messageOf(error), at });
+        try {
+          await deps.store.recordFetch(feed.id, { ok: false, error: messageOf(error), at });
+        } catch (recordError) {
+          // The feed is still counted as failed below; the other feeds carry on.
+          deps.onError(`record feed failure ${feed.id}`, recordError);
+        }
         return { keywordId: feed.id, items: [] as FeedItem[], failed: true };
       }
     })
@@ -197,7 +211,8 @@ async function classifyOne(
       snippet: mention.snippet,
       isPlatform: isPlatformHost(mention.hostname),
     });
-    await deps.store.saveClassification(mention.id, result, { model: deps.model, safeListed: false, at });
+    const floored = withBrandDomainFloor(result, mention.hostname);
+    await deps.store.saveClassification(mention.id, floored, { model: deps.model, safeListed: false, at });
     return 'classified';
   } catch (error) {
     deps.onError(`classify ${mention.id}`, error);

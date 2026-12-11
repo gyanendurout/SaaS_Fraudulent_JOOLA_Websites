@@ -102,6 +102,24 @@ describe('toNewMentions', () => {
     expect(mentions[0]?.urlHash).toMatch(/^[0-9a-f]{64}$/);
   });
 
+  test('removes characters the database rejects, so one bad item cannot fail the whole pull', () => {
+    const mentions = toNewMentions([
+      {
+        keywordId: 'k1',
+        items: [
+          {
+            title: `${'a'.repeat(299)}\u{1F3D3}`,
+            url: 'https://shop.example/p',
+            snippet: 'bad\u0000text',
+            publishedAt: null,
+          },
+        ],
+      },
+    ]);
+    expect(mentions[0]?.title).toBe('a'.repeat(299));
+    expect(mentions[0]?.snippet).toBe('badtext');
+  });
+
   test('drops an item whose URL cannot be used and truncates long text', () => {
     const mentions = toNewMentions([
       {
@@ -266,6 +284,34 @@ describe('runMonitor', () => {
     });
     await runMonitor('visit', depsFor(store, { classify, now }));
     expect(classify.mock.calls.length).toBeLessThan(8);
+  });
+
+  test('never stores a low score for a site with the brand in its domain, whatever the AI answers', async () => {
+    const classify = vi.fn(
+      async (): Promise<Classification> => ({ category: 'unrelated', riskScore: 0, riskLevel: 'low', reasons: ['x'] })
+    );
+    const { store, state } = fakeStore({ pendingMentions: async () => [pending('m1', 'joola-outlet.shop')] });
+    await runMonitor('visit', depsFor(store, { classify }));
+    expect(state.classified.get('m1')?.result).toMatchObject({ riskScore: 40, riskLevel: 'medium' });
+  });
+
+  test('counts a feed as failed and keeps the others when recording that failure also fails', async () => {
+    const { store, state } = fakeStore({
+      activeFeeds: async () => [
+        { id: 'k1', rssUrl: 'feed-1' },
+        { id: 'k2', rssUrl: 'feed-2' },
+      ],
+      recordFetch: async (_keywordId, result) => {
+        if (!result.ok) throw new Error('record fetch: connection reset');
+      },
+    });
+    const fetchFeed = async (rssUrl: string) => {
+      if (rssUrl === 'feed-1') throw new Error('HTTP 500');
+      return feedXml(['https://a.example/1']);
+    };
+    const result = await runMonitor('visit', depsFor(store, { fetchFeed }));
+    expect(result).toMatchObject({ skipped: false, summary: { feedsFailed: 1, mentionsNew: 1 } });
+    expect(state.saved).toHaveLength(1);
   });
 
   test('marks the run failed, with the reason, when the database fails mid-run', async () => {

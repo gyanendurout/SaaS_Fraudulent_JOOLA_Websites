@@ -101,6 +101,25 @@ export function parseClassification(raw: unknown): Classification | null {
   return { category, riskScore, riskLevel: levelFor(riskScore), reasons };
 }
 
+const BRAND_DOMAIN_REASON =
+  'The brand name is in the domain name and the site is not on the safe list, so it is never scored below medium.';
+
+/**
+ * A floor the model cannot be talked under. The title and snippet are written
+ * by the site being judged, so they can carry instructions; the domain name is
+ * the one input that site cannot disguise. Only called for hosts that are not
+ * on the safe list.
+ */
+export function withBrandDomainFloor(result: Classification, hostname: string): Classification {
+  if (result.riskScore >= MEDIUM_RISK_MIN || !matchBrandDomain(hostname)) return result;
+  return {
+    ...result,
+    riskScore: MEDIUM_RISK_MIN,
+    riskLevel: levelFor(MEDIUM_RISK_MIN),
+    reasons: [BRAND_DOMAIN_REASON, ...result.reasons].slice(0, MAX_REASONS),
+  };
+}
+
 /** The result for a safe-listed host. No AI call is made for these. */
 export function safeListClassification(kind: SafeKind): Classification {
   return {

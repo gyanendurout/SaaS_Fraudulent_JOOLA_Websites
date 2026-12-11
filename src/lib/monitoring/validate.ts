@@ -7,7 +7,7 @@
 import { parseHost, splitDomain } from '@/lib/domain-match';
 import { normalizeFeedUrl } from './feed';
 import { isUuid } from './filters';
-import { isPlatformRoot, type SafeKind } from './safe-list';
+import { isCountrySuffix, isPlatformRoot, type SafeKind } from './safe-list';
 import { isStatus, type MentionStatus } from './status';
 import { stripControl } from './text';
 
@@ -86,7 +86,9 @@ export interface SafeDomainInput {
 export function validateSafeDomain(raw: { domain?: unknown; kind?: unknown; note?: unknown }): Result<SafeDomainInput> {
   const host = parseHost(text(raw.domain));
   const domain = host?.replace(/^www\./, '') ?? '';
-  if (!domain || IPV4_ADDRESS.test(domain) || !splitDomain(domain)) return fail('Enter a domain such as joola.com.');
+  if (!domain || IPV4_ADDRESS.test(domain) || !splitDomain(domain) || isCountrySuffix(domain)) {
+    return fail('Enter a domain such as joola.com.');
+  }
 
   if (isPlatformRoot(domain)) {
     return fail('A whole marketplace or social platform cannot be put on the safe list.');

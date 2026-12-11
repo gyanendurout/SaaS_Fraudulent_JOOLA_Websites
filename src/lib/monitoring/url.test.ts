@@ -69,6 +69,13 @@ describe('siteOf', () => {
     });
   });
 
+  test('keeps the site name under a country suffix the shared suffix list does not know', () => {
+    expect(siteOf('https://shop.joola-sale.com.cn/p')).toEqual({
+      hostname: 'shop.joola-sale.com.cn',
+      domain: 'joola-sale.com.cn',
+    });
+  });
+
   test('uses an IPv4 address as its own domain', () => {
     expect(siteOf('http://203.0.113.9/shop')).toEqual({ hostname: '203.0.113.9', domain: '203.0.113.9' });
   });

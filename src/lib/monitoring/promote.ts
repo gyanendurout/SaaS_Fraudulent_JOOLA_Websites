@@ -46,7 +46,9 @@ export function planPromotion(
       discovery_source: 'web_search',
       is_live: true,
       notes:
-        `Confirmed as infringing by a reviewer in Brand monitoring on ${today}. ` +
+        // States what happened, not a conclusion: a status click is not evidence.
+        `Marked "Confirmed infringement" by a reviewer in Brand monitoring on ${today}. ` +
+        `This is a reviewer's judgement of a web page, not a verified test purchase. ` +
         `Found by Google Alerts, not by the DNS sweep. Mention: ${mention.url}`,
     },
   };

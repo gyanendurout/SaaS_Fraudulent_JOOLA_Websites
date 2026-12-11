@@ -22,7 +22,8 @@ describe('planPromotion', () => {
         discovery_source: 'web_search',
         is_live: true,
         notes:
-          'Confirmed as infringing by a reviewer in Brand monitoring on 2026-12-11. ' +
+          'Marked "Confirmed infringement" by a reviewer in Brand monitoring on 2026-12-11. ' +
+          'This is a reviewer\'s judgement of a web page, not a verified test purchase. ' +
           'Found by Google Alerts, not by the DNS sweep. Mention: https://shop.joola-outlet.shop/p',
       },
     });

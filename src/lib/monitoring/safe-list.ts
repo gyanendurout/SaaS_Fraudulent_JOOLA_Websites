@@ -57,6 +57,17 @@ export function isPlatformHost(hostname: string): boolean {
   );
 }
 
+const COUNTRY_SUFFIX = /^(?:com|co|net|org|gov|edu|ac|or|ne|go)\.[a-z]{2}$/;
+
+/**
+ * True for a second-level country suffix such as com.cn or co.za: a registry,
+ * not a site. The shared suffix list in domain-match.ts is short and misses
+ * most of these, so they are recognised here by shape.
+ */
+export function isCountrySuffix(domain: string): boolean {
+  return COUNTRY_SUFFIX.test(domain);
+}
+
 /** True when `domain` is a platform's own registrable domain, not a site hosted on one. */
 export function isPlatformRoot(domain: string): boolean {
   const host = domain.toLowerCase().replace(/\.$/, '');

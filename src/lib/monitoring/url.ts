@@ -7,6 +7,7 @@
 
 import { createHash } from 'node:crypto';
 import { parseHost, splitDomain } from '@/lib/domain-match';
+import { isCountrySuffix } from './safe-list';
 
 const TRACKING_PARAM = /^(utm_[a-z]+|gclid|fbclid|msclkid|mc_cid|mc_eid)$/i;
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
@@ -60,5 +61,13 @@ export function siteOf(url: string): { hostname: string; domain: string } | null
 
   const host = parseHost(hostname);
   const parts = host ? splitDomain(host) : null;
-  return host && parts ? { hostname: host, domain: parts.registrableDomain } : null;
+  if (!host || !parts) return null;
+
+  // The shared suffix list is short. Without this, shop.example.com.cn would be
+  // filed under "com.cn" together with every other site in that country.
+  const domain =
+    isCountrySuffix(parts.registrableDomain) && parts.subdomains.length > 0
+      ? `${parts.subdomains[parts.subdomains.length - 1]}.${parts.registrableDomain}`
+      : parts.registrableDomain;
+  return { hostname: host, domain };
 }

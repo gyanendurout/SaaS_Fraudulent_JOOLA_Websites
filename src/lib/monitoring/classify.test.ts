@@ -7,6 +7,8 @@ import {
   parseClassification,
   redFlags,
   safeListClassification,
+  withBrandDomainFloor,
+  type Classification,
 } from './classify';
 
 const INPUT = {
@@ -210,6 +212,49 @@ describe('buildUserPrompt', () => {
 
   test('tells the model when the host is a platform', () => {
     expect(buildUserPrompt({ ...INPUT, isPlatform: true })).toMatch(/platform: yes/i);
+  });
+});
+
+describe('withBrandDomainFloor', () => {
+  const LOW: Classification = {
+    category: 'unrelated',
+    riskScore: 0,
+    riskLevel: 'low',
+    reasons: ['Not about the brand.'],
+  };
+
+  test('raises a low score to medium when the brand is in the domain name', () => {
+    expect(withBrandDomainFloor(LOW, 'joola-outlet.shop')).toEqual({
+      category: 'unrelated',
+      riskScore: 40,
+      riskLevel: 'medium',
+      reasons: [
+        'The brand name is in the domain name and the site is not on the safe list, so it is never scored below medium.',
+        'Not about the brand.',
+      ],
+    });
+  });
+
+  test('raises it when the brand is only in a subdomain', () => {
+    expect(withBrandDomainFloor(LOW, 'joola.cheap-shop.com').riskLevel).toBe('medium');
+  });
+
+  test('leaves a score that is already medium or higher exactly as it is', () => {
+    const high: Classification = { category: 'lookalike_site', riskScore: 85, riskLevel: 'high', reasons: ['r'] };
+    expect(withBrandDomainFloor(high, 'joola-outlet.shop')).toBe(high);
+  });
+
+  test('leaves a site without the brand in its domain exactly as it is', () => {
+    expect(withBrandDomainFloor(LOW, 'pickleball-news.example')).toBe(LOW);
+  });
+
+  test('does not match the brand inside a longer word', () => {
+    expect(withBrandDomainFloor(LOW, 'schoolabc.example')).toBe(LOW);
+  });
+
+  test('keeps at most six reasons', () => {
+    const wordy = { ...LOW, reasons: ['1', '2', '3', '4', '5', '6'] };
+    expect(withBrandDomainFloor(wordy, 'joola-outlet.shop').reasons).toHaveLength(6);
   });
 });
 
