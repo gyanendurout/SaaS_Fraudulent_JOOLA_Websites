@@ -69,10 +69,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               </span>
             </Link>
 
-            <nav aria-label="Main" className="flex items-center gap-1 text-[13px]">
+            <nav aria-label="Main" className="flex flex-wrap items-center gap-1 text-[13px]">
               <NavLink href="/">Overview</NavLink>
               <NavLink href="/domains">Domains</NavLink>
               <NavLink href="/cluster/joola-impersonation-2026-07">Campaign</NavLink>
+              <NavLink href="/monitoring">Monitoring</NavLink>
             </nav>
 
             <div className="ml-auto">
