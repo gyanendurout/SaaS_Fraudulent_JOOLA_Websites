@@ -36,7 +36,8 @@ create trigger bp_monitor_keywords_touch before update on public.bp_monitor_keyw
 
 create table if not exists public.bp_monitor_safe_domains (
   id          uuid primary key default gen_random_uuid(),
-  domain      text not null unique check (domain = lower(domain)),
+  domain      text not null unique check (domain = lower(domain)
+                                          and domain ~ '^[a-z0-9-]+(\.[a-z0-9-]+)+$'),
   kind        text not null check (kind in ('official','authorized_reseller')),
   note        text,
   created_at  timestamptz not null default now()

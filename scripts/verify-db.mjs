@@ -67,7 +67,7 @@ await show(
   `select domain, registered_at, risk_score, verdict from bp_v_active_threats limit 5`
 );
 
-await show(
+const rls = await show(
   'RLS enabled per table',
   `select tablename, rowsecurity from pg_tables
    where schemaname='public' and tablename like 'bp\\_%' order by 1`
@@ -99,9 +99,12 @@ console.log('');
 let ok = true;
 for (const table of PRIVATE_TABLES) {
   const policies = pol.find((r) => r.tablename === table)?.policies;
-  const pass = policies === 0;
+  const rlsOn = rls.find((r) => r.tablename === table)?.rowsecurity === true;
+  const pass = policies === 0 && rlsOn;
   if (!pass) ok = false;
-  console.log(`${pass ? 'PASS' : 'FAIL'}: ${table} has ${policies ?? '?'} anon policies (expected 0)`);
+  console.log(
+    `${pass ? 'PASS' : 'FAIL'}: ${table} has ${policies ?? '?'} anon policies and RLS ${rlsOn ? 'on' : 'OFF'} (expected 0 and on)`
+  );
 }
 
 await client.end();
