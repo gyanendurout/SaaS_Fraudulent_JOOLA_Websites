@@ -14,7 +14,20 @@ type Phase =
 interface RefreshResponse {
   ok?: boolean;
   skipped?: boolean;
+  status?: 'done' | 'partial' | 'failed';
   summary?: { mentionsNew?: number };
+}
+
+function describeResult(body: RefreshResponse): string {
+  if (body.skipped) return 'Checked a few minutes ago. The list is up to date.';
+
+  const found = body.summary?.mentionsNew ?? 0;
+  const count = found === 0 ? 'No new mentions' : `${found} new mention${found === 1 ? '' : 's'}`;
+  // A pull that ran but could not read every feed, or score every mention, must
+  // not read as a clean "nothing new".
+  if (body.status === 'failed') return 'The check did not finish. The list below may be out of date.';
+  if (body.status === 'partial') return `Checked just now, with problems. ${count} so far.`;
+  return `Checked just now. ${count}.`;
 }
 
 /**
@@ -45,15 +58,7 @@ export function AutoRefresh({
         setPhase({ kind: 'error' });
         return;
       }
-      const found = body.summary?.mentionsNew ?? 0;
-      setPhase({
-        kind: 'done',
-        message: body.skipped
-          ? 'Checked a few minutes ago. The list is up to date.'
-          : found === 0
-            ? 'Checked just now. No new mentions.'
-            : `Checked just now. ${found} new mention${found === 1 ? '' : 's'}.`,
-      });
+      setPhase({ kind: 'done', message: describeResult(body) });
       if (!body.skipped) router.refresh();
     } catch {
       setPhase({ kind: 'error' });

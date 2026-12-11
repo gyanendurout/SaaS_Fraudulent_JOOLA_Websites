@@ -181,7 +181,7 @@ export default async function MonitoringPage({ searchParams }: { searchParams: S
             {hasFilters ? 'No mentions match these filters.' : 'No mentions have been found yet.'}
           </p>
         ) : (
-          <div className="overflow-x-auto rounded border border-[var(--color-line)]">
+          <div className="relative overflow-x-auto rounded border border-[var(--color-line)]">
             <table className="w-full border-collapse" style={{ minWidth: '980px' }}>
               <caption className="sr-only">
                 Mentions, highest risk first, then newest. Open a title for the AI reasons and the review form.

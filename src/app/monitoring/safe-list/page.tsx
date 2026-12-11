@@ -37,7 +37,7 @@ export default async function SafeListPage() {
         <SectionHeading count={domains.length}>
           <span id="safe-heading">Safe list</span>
         </SectionHeading>
-        <div className="overflow-x-auto rounded border border-[var(--color-line)]">
+        <div className="relative overflow-x-auto rounded border border-[var(--color-line)]">
           <table className="w-full border-collapse" style={{ minWidth: '720px' }}>
             <caption className="sr-only">Sites that are never scored as risky.</caption>
             <thead>

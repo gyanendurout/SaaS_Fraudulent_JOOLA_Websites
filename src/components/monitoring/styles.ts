@@ -2,7 +2,7 @@
 
 export const INPUT =
   'min-h-11 w-full rounded border border-[var(--color-line-bright)] bg-[var(--color-surface)] px-3 py-2 ' +
-  'text-[14px] text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)] transition-colors ' +
+  'text-[14px] text-[var(--color-ink)] placeholder:text-[var(--color-ink-faint)] placeholder:opacity-50 transition-colors ' +
   'duration-150 hover:border-[var(--color-ink-faint)]';
 
 export const BUTTON =

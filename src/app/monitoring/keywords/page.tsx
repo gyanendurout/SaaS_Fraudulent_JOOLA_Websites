@@ -53,7 +53,7 @@ export default async function KeywordsPage() {
         <SectionHeading count={keywords.length}>
           <span id="keywords-heading">Keywords</span>
         </SectionHeading>
-        <div className="overflow-x-auto rounded border border-[var(--color-line)]">
+        <div className="relative overflow-x-auto rounded border border-[var(--color-line)]">
           <table className="w-full border-collapse" style={{ minWidth: '860px' }}>
             <caption className="sr-only">Monitored keywords and the state of each Google Alerts feed.</caption>
             <thead>

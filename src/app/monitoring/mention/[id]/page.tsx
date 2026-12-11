@@ -100,8 +100,8 @@ export default async function MentionPage({ params }: { params: Promise<{ id: st
         </SectionHeading>
         {mention.reasons.length > 0 ? (
           <ul className="list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed">
-            {mention.reasons.map((reason) => (
-              <li key={reason}>{reason}</li>
+            {mention.reasons.map((reason, index) => (
+              <li key={`${index}-${reason}`}>{reason}</li>
             ))}
           </ul>
         ) : (
