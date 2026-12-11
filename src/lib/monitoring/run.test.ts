@@ -42,7 +42,7 @@ function fakeStore(overrides: Partial<MonitorStore> = {}) {
   };
   const store: MonitorStore = {
     latestRunStartedAt: async () => null,
-    startRun: async () => {
+    startRun: async (_trigger, _slot) => {
       state.started += 1;
       return 'run-1';
     },
@@ -131,6 +131,21 @@ describe('runMonitor', () => {
     const result = await runMonitor('schedule', depsFor(store));
     expect(result.skipped).toBe(false);
     expect(state.started).toBe(1);
+  });
+
+  test('skips without fetching when another run already holds the slot', async () => {
+    const fetchFeed = vi.fn(async () => feedXml(['https://a.example/1']));
+    const { store, state } = fakeStore({ startRun: async () => null });
+    expect(await runMonitor('visit', depsFor(store, { fetchFeed }))).toEqual({ skipped: true, reason: 'too_soon' });
+    expect(fetchFeed).not.toHaveBeenCalled();
+    expect(state.finished).toEqual([]);
+  });
+
+  test('claims the slot for the current interval when starting a run', async () => {
+    const startRun = vi.fn(async () => 'run-1');
+    const { store } = fakeStore({ startRun });
+    await runMonitor('schedule', depsFor(store));
+    expect(startRun).toHaveBeenCalledWith('schedule', Math.floor(NOW.getTime() / CONFIG.minIntervalMs));
   });
 
   test('saves new mentions and reports the counts', async () => {

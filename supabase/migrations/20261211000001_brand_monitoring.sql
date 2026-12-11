@@ -122,10 +122,13 @@ create table if not exists public.bp_monitor_runs (
   classify_failed  integer not null default 0,
   error_message    text,
   started_at       timestamptz not null default now(),
-  finished_at      timestamptz
+  finished_at      timestamptz,
+  -- floor(started_at_ms / min_interval_ms): one run per slot, enforced below
+  slot             bigint not null
 );
 
 create index if not exists bp_monitor_runs_started_idx on public.bp_monitor_runs (started_at desc);
+create unique index if not exists bp_monitor_runs_slot_key on public.bp_monitor_runs (slot);
 
 
 -- ---------------------------------------------------------------------------

@@ -48,7 +48,8 @@ export interface RunSummary {
 
 export interface MonitorStore {
   latestRunStartedAt(): Promise<string | null>;
-  startRun(trigger: Trigger): Promise<string>;
+  /** Claims the slot and returns the new run id, or null when another run already holds the slot. */
+  startRun(trigger: Trigger, slot: number): Promise<string | null>;
   finishRun(
     runId: string,
     result: RunSummary & { status: RunStatus; errorMessage: string | null; finishedAt: string }
@@ -245,13 +246,18 @@ export async function runMonitor(trigger: Trigger, deps: MonitorDeps): Promise<R
   const startedAt = deps.now();
 
   // Throttle. The endpoint is public, so this is also what stops it being used
-  // to hammer Google or run up AI cost.
+  // to hammer Google or run up AI cost. Two layers: the read below is the
+  // normal path, but parallel requests can all pass it before any row exists.
+  // The unique slot claimed by startRun() is what makes them safe: only one
+  // insert per slot can succeed.
   const last = await deps.store.latestRunStartedAt();
   if (last && startedAt.getTime() - Date.parse(last) < deps.config.minIntervalMs) {
     return { skipped: true, reason: 'too_soon' };
   }
 
-  const runId = await deps.store.startRun(trigger);
+  const slot = Math.floor(startedAt.getTime() / deps.config.minIntervalMs);
+  const runId = await deps.store.startRun(trigger, slot);
+  if (runId === null) return { skipped: true, reason: 'too_soon' };
 
   let ingest = NO_INGEST;
   let classify = NO_CLASSIFY;

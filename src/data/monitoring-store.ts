@@ -129,8 +129,11 @@ export function createMonitorStore(db: Db): MonitorStore {
       return (found[0]?.started_at as string | undefined) ?? null;
     },
 
-    async startRun(trigger) {
-      const created = rowsOf(await db.from('bp_monitor_runs').insert({ trigger }).select('id'), 'start run');
+    async startRun(trigger, slot) {
+      const result = await db.from('bp_monitor_runs').insert({ trigger, slot }).select('id');
+      // The unique index on slot rejects every insert but the first: another run holds it.
+      if (result.error?.code === UNIQUE_VIOLATION) return null;
+      const created = rowsOf(result, 'start run');
       const id = created[0]?.id;
       if (typeof id !== 'string') throw new Error('start run: no id returned');
       return id;
