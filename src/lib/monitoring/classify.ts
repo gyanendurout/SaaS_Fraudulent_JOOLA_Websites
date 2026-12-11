@@ -63,23 +63,41 @@ export function levelFor(score: number): RiskLevel {
   return 'low';
 }
 
+const INFRINGING_CATEGORIES: readonly Category[] = ['counterfeit_seller', 'lookalike_site', 'trademark_misuse'];
+const TRUSTED_CATEGORIES: readonly Category[] = ['official', 'authorized_reseller'];
+const UNVERIFIED_TRUST_REASON =
+  'The AI judged this site official or authorised, but it is not on the safe list. Check it before trusting it.';
+const NO_REASON = 'The AI gave no reason.';
+
+/**
+ * Only ever called for hosts that are NOT on the safe list: safe-listed hosts
+ * never reach the model (see safeListClassification). So an "official" or
+ * "authorised" answer here is unverified, and an infringing category can never
+ * be scored low. Both are raised to at least medium so a reviewer sees them.
+ */
 export function parseClassification(raw: unknown): Classification | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
 
   if (!(CATEGORIES as readonly unknown[]).includes(value.category)) return null;
   if (typeof value.risk_score !== 'number' || !Number.isFinite(value.risk_score)) return null;
+  const category = value.category as Category;
 
-  const riskScore = Math.min(100, Math.max(0, Math.round(value.risk_score)));
-  const reasons = Array.isArray(value.reasons)
+  const given = Array.isArray(value.reasons)
     ? value.reasons
         .filter((r): r is string => typeof r === 'string')
         .map((r) => r.trim().slice(0, MAX_REASON_LENGTH))
         .filter(Boolean)
-        .slice(0, MAX_REASONS)
     : [];
+  const stated = given.length > 0 ? given : [NO_REASON];
 
-  return { category: value.category as Category, riskScore, riskLevel: levelFor(riskScore), reasons };
+  const isTrusted = TRUSTED_CATEGORIES.includes(category);
+  const clamped = Math.min(100, Math.max(0, Math.round(value.risk_score)));
+  const riskScore =
+    isTrusted || INFRINGING_CATEGORIES.includes(category) ? Math.max(clamped, MEDIUM_RISK_MIN) : clamped;
+  const reasons = (isTrusted ? [UNVERIFIED_TRUST_REASON, ...stated] : stated).slice(0, MAX_REASONS);
+
+  return { category, riskScore, riskLevel: levelFor(riskScore), reasons };
 }
 
 /** The result for a safe-listed host. No AI call is made for these. */
@@ -98,7 +116,7 @@ export function safeListClassification(kind: SafeKind): Classification {
 
 // Word-boundary patterns only. Substring checks have bitten this codebase:
 // "cod" matched "code" and "vat" matched "private".
-const DEEP_DISCOUNT = /\b[5-9]\d\s?%\s?off\b|\bclearance\b|\bwholesale\b|\bliquidation\b/i;
+const DEEP_DISCOUNT = /\b(?:[5-9]\d|100)\s?%\s?off\b|\bclearance\b|\bwholesale\b|\bliquidation\b/i;
 const REPLICA_WORDING = /\b(replicas?|cop(y|ies)|fakes?|knock-?offs?|counterfeits?|cheap)\b/i;
 
 /** Deterministic hints given to the model. They inform the score; they do not set it. */

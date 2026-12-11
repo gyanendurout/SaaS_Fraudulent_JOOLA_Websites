@@ -48,6 +48,19 @@ describe('planPromotion', () => {
     ).toEqual({ action: 'skip', reason: 'platform' });
   });
 
+  test.each([
+    ['sites.google.com', 'google.com'],
+    ['joola-x.vercel.app', 'vercel.app'],
+    ['x.shopify.com', 'shopify.com'],
+    ['www.amazon.com.br', 'amazon.com.br'],
+    ['blog.blogspot.co.uk', 'blogspot.co.uk'],
+  ])('does not add the platform host %s', (hostname, domain) => {
+    expect(planPromotion({ url: `https://${hostname}/joola`, domain, hostname }, SAFE, TODAY)).toEqual({
+      action: 'skip',
+      reason: 'platform',
+    });
+  });
+
   test('does not add a safe-listed site', () => {
     expect(
       planPromotion({ url: 'https://joola.com/x', domain: 'joola.com', hostname: 'joola.com' }, SAFE, TODAY)

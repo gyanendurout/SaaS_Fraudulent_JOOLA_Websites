@@ -54,8 +54,17 @@ describe('validateSafeDomain', () => {
     });
   });
 
+  test('accepts one shop on a hosted-shop platform', () => {
+    expect(validateSafeDomain({ domain: 'someshop.myshopify.com', kind: 'authorized_reseller' })).toEqual({
+      ok: true,
+      value: { domain: 'someshop.myshopify.com', kind: 'authorized_reseller', note: null },
+    });
+  });
+
   test.each([
     [{ domain: 'amazon.com', kind: 'authorized_reseller' }, /platform/i],
+    [{ domain: 'amazon.com.br', kind: 'authorized_reseller' }, /platform/i],
+    [{ domain: 'google.com', kind: 'official' }, /platform/i],
     [{ domain: 'co.uk', kind: 'official' }, /enter a domain/i],
     [{ domain: 'not a domain', kind: 'official' }, /enter a domain/i],
     [{ domain: 'joola.com', kind: 'friend' }, /choose/i],

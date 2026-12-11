@@ -7,7 +7,7 @@
 import { parseHost, splitDomain } from '@/lib/domain-match';
 import { normalizeFeedUrl } from './feed';
 import { isUuid } from './filters';
-import { PLATFORM_HOSTS, type SafeKind } from './safe-list';
+import { isPlatformRoot, type SafeKind } from './safe-list';
 import { isStatus, type MentionStatus } from './status';
 
 export const KEYWORD_KINDS = ['brand', 'product', 'misspelling', 'risk_phrase'] as const;
@@ -86,7 +86,7 @@ export function validateSafeDomain(raw: { domain?: unknown; kind?: unknown; note
   const domain = host?.replace(/^www\./, '') ?? '';
   if (!domain || !splitDomain(domain)) return fail('Enter a domain such as joola.com.');
 
-  if (PLATFORM_HOSTS.includes(domain)) {
+  if (isPlatformRoot(domain)) {
     return fail('A whole marketplace or social platform cannot be put on the safe list.');
   }
   if (raw.kind !== 'official' && raw.kind !== 'authorized_reseller') {
