@@ -4,7 +4,6 @@ import { AutoRefresh } from '@/components/monitoring/auto-refresh';
 import { RiskBadge, StatusBadge } from '@/components/monitoring/badges';
 import { DatabaseMissing } from '@/components/monitoring/database-missing';
 import { BUTTON, BUTTON_QUIET, INPUT, LABEL, LINK, NOTICE, TD, TH } from '@/components/monitoring/styles';
-import { isClassifierConfigured } from '@/data/monitoring-ai';
 import { isAutoRefreshEnabled, monitorConfig } from '@/data/monitoring-runtime';
 import { latestRun, listKeywords, listMentions, monitoringDb, riskCounts } from '@/data/monitoring-store';
 import { isoDay } from '@/lib/dates';
@@ -106,13 +105,6 @@ export default async function MonitoringPage({ searchParams }: { searchParams: S
             See which ones
           </Link>
           .
-        </p>
-      )}
-      {!isClassifierConfigured() && (
-        <p className={NOTICE} role="note">
-          <strong className="font-semibold text-[var(--color-warn)]">AI scoring is off.</strong> No{' '}
-          <span className="mono">ANTHROPIC_API_KEY</span> is set, so new mentions are saved as
-          Unclassified.
         </p>
       )}
 
